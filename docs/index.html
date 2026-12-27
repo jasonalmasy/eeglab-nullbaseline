@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>nullbaseline 0.5.1 | EEGLAB plugin documentation</title>
+<meta name="description" content="nullbaseline, an EEGLAB plugin: EEG coherence and imaginary coherency against surrogate baselines, band power by label permutation, and a two-condition contrast through EEGLAB statcond.">
+<style>
+body{max-width:780px;padding:2rem 1.15rem;margin:auto;font:17px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#163242;background:#fff}
+h1,h2,h3{line-height:1.17;letter-spacing:-.02em}h1{font-size:2.5rem;margin:.5em 0 .2em}h2{margin-top:1.7em;border-top:1px solid #bdd6d8;padding-top:.75em}
+small,a{color:#04635f}aside{background:#fff3db;color:#643d11;padding:1rem;border-left:4px solid #ae6109}
+pre{background:#102f42;color:#efffff;padding:1rem;overflow-x:auto;font-size:.88em;border-radius:4px}code{overflow-wrap:anywhere}
+dt{margin-top:1em;font-weight:bold}dd{margin:0}li{margin:.55em 0}
+table{border-collapse:collapse;width:100%;font-size:.95em}td,th{border-bottom:1px solid #bdd6d8;padding:.45em .5em;text-align:left;vertical-align:top}
+nav{font-size:.95em;margin:1.2em 0}nav a{margin-right:.9em;white-space:nowrap}
+footer{margin-top:2.5em;border-top:1px solid #bdd6d8;padding-top:1em;font-size:.92em}
+</style></head><body>
+<small>EEGLAB PLUGIN &nbsp; / &nbsp; VERSION 0.5.1 &nbsp; / &nbsp; DOCUMENTATION</small>
+<h1>nullbaseline</h1>
+<p>Compare scalp EEG coherence with surrogate data, inspect imaginary coherency, compare band power between two sets of trials or time intervals, and contrast coherence between two conditions across participants through EEGLAB's <code>statcond</code>.</p>
+<nav><a href="#install">Install</a><a href="#refuses">What it refuses</a><a href="#read">Read the result</a><a href="#choose">Choose the comparison</a><a href="#power">Band power</a><a href="#multiple">Multiple comparisons</a><a href="#options">Options</a><a href="#changes">Version 0.5.1</a><a href="#cite">Cite</a></nav>
+<aside><strong>Validation status</strong><br>Version 0.5.1 is a correctness release after an independent review of 0.5.0. Its checks were run in GNU Octave 8.4 with the statistics functions of EEGLAB 2026.1.0 and of two December 2026 development versions. It was also run in MATLAB R2026b with EEGLAB 2026.1.0. Sensor-level measures do not establish connectivity between brain regions.</aside>
+
+<h2 id="install">Install and try a recording</h2>
+<p>Extract the plugin ZIP into the <code>plugins</code> folder of an EEGLAB source installation. Keep one copy. Restart EEGLAB and look under Tools for <strong>Null-baseline coherence (surrogates)</strong> and <strong>Null-baseline band power (label permutation)</strong>.</p>
+<p>In a fresh session with the standard EEGLAB sample data, run the following example. It assigns the sample recording to EEG.</p>
+<pre><code>eeglab nogui
+quickstart_nullcoh
+r = EEG.etc.nullbaseline;
+disp([r.obs_band r.floor_band r.icoh_band])
+nullcoh_plot(r, [], 'icoh')</code></pre>
+<p>The quick start tests O1 and O2 at 8 to 12 Hz using 999 phase surrogates. The single-record defaults are 1,000 surrogates, 2-second windows, half overlap and seed 1. For epoched data name the method yourself: opened from the menu the window preselects pseudo-pairs, while a script that names no method gets phase randomization.</p>
+
+<h2 id="refuses">What the plugin refuses, and why</h2>
+<table>
+<tr><th>Input</th><th>Why it is refused</th></tr>
+<tr><td>Data with NaN or Inf</td><td>Coherence and power are undefined with missing samples. Remove or interpolate them first.</td></tr>
+<tr><td>A recording that holds only one analysis window</td><td>Coherence of a single segment is 1 whatever the signals. At least two segments are needed.</td></tr>
+<tr><td>A flat or disconnected channel</td><td>With no power, coherence and log power are undefined.</td></tr>
+<tr><td>A channel paired with itself</td><td>Its coherence is 1 by construction.</td></tr>
+<tr><td>A contrast that does not say who is who</td><td>A paired test needs the same people in both conditions, an unpaired test different people. The number of recordings cannot tell these apart.</td></tr>
+<tr><td>Paired bootstrap in the contrast</td><td>EEGLAB's paired bootstrap is not centered on "no difference". Use permutation for paired designs.</td></tr>
+<tr><td>Band-power labels other than 1, 2 and 0, intervals outside the recording, shuffle rows that are not relabelings</td><td>Each would silently change which units are compared.</td></tr>
+</table>
+
+<h2 id="read">Read the result</h2>
+<dl>
+<dt>Coherence</dt><dd>The blue curve shows magnitude-squared coherence. The gray curve is the mean of the surrogate spectra (the floor). The dashed curve is their pointwise 95th percentile. Crossing it at one frequency is not a corrected result: the squares along the top mark frequencies that survive the correction. Subtracting the floor can give a negative difference.</dd>
+<dt>Imaginary coherency</dt><dd>The stored spectrum is signed, from X times the complex conjugate of Y. The plot and the band statistic use its absolute value. The sign flips when the two channels are swapped and does not by itself show which channel leads.</dd>
+<dt>Volume conduction and stable rhythms</dt><dd>The surrogate floor describes the selected null model. It does not correct for volume conduction or a common reference: one source seen by two electrodes clears the floor. With same-instant mixing of independent sources the imaginary part of the cross-spectrum is zero on average, so absolute imaginary coherency can highlight structure with a nonzero phase lag. A value above its floor does not identify interacting brain regions or a causal direction, and a small value can miss genuine zero-lag interaction. Stable tones such as line noise can stay coherent after shifts or phase changes: remove them first.</dd>
+<dt>Smallest p</dt><dd>Every result reports the smallest p its null set can give (<code>min_p</code>). When that is not below alpha, nothing can be flagged and the floor is descriptive only.</dd>
+</dl>
+
+<h2 id="choose">Choose the comparison</h2>
+<ul>
+<li><strong>One continuous recording: phase randomization.</strong> Each channel keeps its spectrum and loses its timing. Needs clean, continuous stretches with several windows.</li>
+<li><strong>One continuous recording: time shift.</strong> The second channel is shifted in a circle. The p value ranks the observed alignment among all circular lags; the floor comes from lags of at least one window. On records shorter than about 30 windows the test of the imaginary part loses power for small delays; use phase randomization there.</li>
+<li><strong>Across trials (pseudo-pairs) or across people (inter-subject).</strong> Channel Y is re-paired across trials or subjects. The p value ranks the observed pairing among all re-pairings, which is an exact permutation test; the floor comes from re-pairings in which nothing keeps its own partner. Four subjects are the fewest that can reach p below 0.05. Coherence that survives inter-subject pairing is something every subject shares, such as the task or the setup.</li>
+<li><strong>Condition contrast across participants.</strong> One recording per person and condition. Set <code>EEG.subject</code>, or give <code>'subjects_a'</code> and <code>'subjects_b'</code>, and state the design.</li>
+</ul>
+<pre><code>% The same people in both conditions (B may come in any order when IDs are set).
+out = nullcoh_contrast(A, B, 'paired', 'on', ...
+  'pairs', {'O1' 'O2'}, 'bands', [8 12], ...
+  'statmethod', 'perm', 'naccu', 5000);
+disp(out.diff), disp(out.p_corr)
+% Two separate groups of people: 'paired', 'off'.</code></pre>
+<p>The contrast calls <code>statcond</code> for the statistic and the shuffles, then ranks the observed statistic among the shuffled ones by one fixed rule, so p does not depend on the installed EEGLAB version. A test whose values do not vary between the conditions is reported as undefined (NaN) and is never flagged. Raw coherence is biased upward by about one over the number of averaged segments: keep recordings the same length, or the function warns. For more than two conditions, covariates or repeated sessions, use EEGLAB STUDY statistics or LIMO.</p>
+
+<h2 id="power">Band power</h2>
+<p>For an epoched recording, replace A and B with the distinct event codes at time zero. Check the returned counts against the design.</p>
+<pre><code>EEG = pop_nullpow(EEG, 'typesA', {'A'}, 'typesB', {'B'}, ...
+  'band', [8 12], 'nperm', 5000);
+disp(EEG.etc.nullbaseline_power.band_diff_db)</code></pre>
+<p>Shuffling labels is valid only when whole units could have carried either label under the null. Neighboring pieces of one rest period, a condition that always comes first, drift or a session effect break that. With block against rest on continuous data, rest pieces are cut only from time outside every block, and intervals that hold a recording boundary are dropped; read the info line for the counts. The dB difference uses mean log values across units. The stored spectra are the two-sided density at the positive frequencies, 3.01 dB below a one-sided Welch estimate; the offset cancels in every A minus B difference.</p>
+
+<h2 id="multiple">Multiple comparisons and export</h2>
+<p>The default is Benjamini-Hochberg. Coherence spectra are corrected across frequencies within each pair and measure. Band tests are corrected across pairs per measure. A contrast corrects all defined pair-by-band tests of one measure in one call. Power corrects channels by frequencies jointly and band results across channels. More runs, measures or files need an analysis plan fixed in advance.</p>
+<p><code>nullcoh_batch</code> and <code>nullpow_batch</code> process folders of .set files. Give a fresh output filename, because an existing CSV is overwritten. In the coherence CSV the imaginary part carries the correction within each file only. Record versions, settings, exclusions and the subject mapping with the analysis.</p>
+<h2 id="options">Options at a glance</h2>
+<h3>Coherence: <code>pop_nullcoh</code> and <code>nullcoh</code></h3>
+<table>
+<tr><th>Key</th><th>Meaning</th><th>Default</th></tr>
+<tr><td><code>pairs</code></td><td>P x 2 channel indices, or a P x 2 cell array of labels (menu function only)</td><td><code>[1 2]</code> in the menu function; required in <code>nullcoh</code></td></tr>
+<tr><td><code>band</code></td><td><code>[fmin fmax]</code> in Hz, inclusive</td><td><code>[8 12]</code></td></tr>
+<tr><td><code>winsec</code></td><td>Welch window length in seconds</td><td><code>2</code></td></tr>
+<tr><td><code>overlap</code></td><td>Fraction of each window shared with the next, 0 to below 1</td><td><code>0.5</code></td></tr>
+<tr><td><code>nsurr</code></td><td>Number of surrogates; <code>0</code> returns observed values only</td><td><code>1000</code></td></tr>
+<tr><td><code>method</code></td><td><code>'intersubject'</code>, <code>'phase'</code>, <code>'shift'</code> or <code>'pseudo'</code></td><td><code>'intersubject'</code> with 3 or more datasets, else <code>'phase'</code></td></tr>
+<tr><td><code>seed</code></td><td>Integer seed; empty for unseeded</td><td><code>1</code></td></tr>
+<tr><td><code>correction</code></td><td><code>'fdr'</code> (Benjamini-Hochberg), <code>'bonferroni'</code> or <code>'none'</code>, across frequencies and across pairs</td><td><code>'fdr'</code></td></tr>
+<tr><td><code>alpha</code></td><td>Level for the per-frequency flags (<code>nullcoh</code> only)</td><td><code>0.05</code></td></tr>
+<tr><td><code>plot</code></td><td><code>'on'</code> or <code>'off'</code> (menu function only)</td><td><code>'on'</code></td></tr>
+</table>
+<h3>Condition contrast: <code>nullcoh_contrast</code></h3>
+<table>
+<tr><th>Key</th><th>Meaning</th><th>Default</th></tr>
+<tr><td><code>pairs</code></td><td>P x 2 channel indices, or a P x 2 cell array of labels, looked up in each dataset</td><td><code>[1 2]</code></td></tr>
+<tr><td><code>bands</code></td><td>One <code>[fmin fmax]</code> row per band, in Hz, inclusive</td><td><code>[8 12]</code></td></tr>
+<tr><td><code>measure</code></td><td><code>'coh'</code> (magnitude-squared coherence) or <code>'icoh'</code> (absolute imaginary part of coherency)</td><td><code>'coh'</code></td></tr>
+<tr><td><code>value</code></td><td><code>'observed'</code>, or <code>'corrected'</code>: the value minus that recording's own surrogate floor</td><td><code>'observed'</code></td></tr>
+<tr><td><code>paired</code></td><td><code>'on'</code>, <code>'off'</code> or <code>'auto'</code></td><td><code>'auto'</code>, which needs subject IDs</td></tr>
+<tr><td><code>subjects_a</code>, <code>subjects_b</code></td><td>Subject IDs, one per entry; they override <code>EEG.subject</code></td><td>none</td></tr>
+<tr><td><code>statmethod</code>, <code>naccu</code></td><td>Passed to <code>statcond</code>: <code>'perm'</code>, <code>'param'</code>, or <code>'bootstrap'</code> for unpaired designs</td><td><code>'perm'</code>, <code>5000</code></td></tr>
+<tr><td><code>correction</code>, <code>alpha</code></td><td>Across all pairs and bands</td><td><code>'fdr'</code>, <code>0.05</code></td></tr>
+<tr><td><code>outfile</code></td><td>CSV to write, one row per pair and band</td><td>none</td></tr>
+</table>
+<p>The full option and output tables are in the README inside the plugin folder, and in <code>help nullcoh</code>, <code>help nullpow</code> and <code>help nullcoh_contrast</code>.</p>
+
+<h2 id="changes">What changed in 0.5.1</h2>
+<ul>
+<li>P values for time shift, pseudo-pairs and inter-subject pairing rank the observed arrangement among every arrangement of the null set. Through 0.5.0 they ranked it among a restricted set, which flagged independent noise too often on short records and small groups. The floor, the 95th percentile and z are unchanged.</li>
+<li>Small null sets are used once per arrangement, and every result reports the smallest p it can give.</li>
+<li>Data with NaN or Inf, single-window records, flat channels and a channel paired with itself are refused.</li>
+<li>The condition contrast reads subject IDs, no longer guesses the design from group sizes, reports a test with nothing to test as undefined, and computes p from <code>statcond</code>'s resampled statistics by one fixed rule on every EEGLAB version. Paired bootstrap is not offered.</li>
+<li>Band power: rest intervals are cut only from time outside every task block, and intervals that hold a recording boundary are dropped.</li>
+<li>For the same seed, every observed value and all phase-randomization results are identical to 0.5.0, and a history line written by 0.5.0 still runs.</li>
+</ul>
+
+<h2 id="cite">Cite, license, references</h2>
+<p>Almasy, J. A. (2026). nullbaseline: coherence and band power against a null built from the data, for EEG (EEGLAB plugin), version 0.5.1. Coheron Laboratory, Dixon, New Mexico. Methods paper: Almasy, J. A. (2026). Conditioning Destroys the Evidence It Protects: Null Construction for REG and Composite Consciousness Measurements. Zenodo. <a href="https://doi.org/10.5281/zenodo.23610782">https://doi.org/10.5281/zenodo.23610782</a></p>
+<p>BSD-3-Clause license. See LICENSE and CITATION.cff in the plugin folder. Names in the acknowledgments of the README are thanks for advice and do not imply endorsement.</p>
+<ul>
+<li>Nolte, G., Bai, O., Wheaton, L., Mari, Z., Vorbach, S., Hallett, M. (2004). Identifying true brain interaction from EEG data using the imaginary part of coherency. <em>Clinical Neurophysiology</em> 115, 2292-2307.</li>
+<li>Lancaster, G., Iatsenko, D., Pidde, A., Ticcinelli, V., Stefanovska, A. (2018). Surrogate data for hypothesis testing of physical systems. <em>Physics Reports</em> 748, 1-60.</li>
+<li>Maris, E., Oostenveld, R. (2007). Nonparametric statistical testing of EEG- and MEG-data. <em>Journal of Neuroscience Methods</em> 164, 177-190.</li>
+<li>Phipson, B., Smyth, G. K. (2010). Permutation p-values should never be zero. <em>Statistical Applications in Genetics and Molecular Biology</em> 9(1), Article 39.</li>
+<li>Benjamini, Y., Hochberg, Y. (1995). Controlling the false discovery rate. <em>Journal of the Royal Statistical Society B</em> 57, 289-300.</li>
+<li>Delorme, A., Makeig, S. (2004). EEGLAB: an open source toolbox for analysis of single-trial EEG dynamics including independent component analysis. <em>Journal of Neuroscience Methods</em> 134, 9-21.</li>
+<li>Pernet, C. R., Chauveau, N., Gaspar, C., Rousselet, G. A. (2011). LIMO EEG: a toolbox for hierarchical linear modeling of electroencephalographic data. <em>Computational Intelligence and Neuroscience</em> 2011, 831409.</li>
+</ul>
+<footer>Jason Adam Almasy · Coheron Laboratory, Dixon, New Mexico · nullbaseline 0.5.1</footer>
+</body></html>

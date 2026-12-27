@@ -1,0 +1,31 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it and the methods paper."
+title: "nullbaseline: coherence and band power against a null built from the data, for EEG (EEGLAB plugin)"
+version: 0.5.1
+date-released: 2026-12-26
+license: BSD-3-Clause
+authors:
+  - family-names: Almasy
+    given-names: Jason Adam
+    orcid: "https://orcid.org/0009-0006-8222-6688"
+    affiliation: "Coheron Laboratory, Dixon, New Mexico"
+keywords:
+  - EEG
+  - EEGLAB
+  - coherence
+  - surrogate data
+  - multiple comparisons
+  - permutation test
+  - spectral power
+  - imaginary coherency
+  - volume conduction
+references:
+  - type: article
+    title: "Conditioning Destroys the Evidence It Protects: Null Construction for REG and Composite Consciousness Measurements"
+    authors:
+      - family-names: Almasy
+        given-names: Jason Adam
+    publisher:
+      name: Zenodo
+    year: 2026
+    doi: 10.5281/zenodo.23610782
