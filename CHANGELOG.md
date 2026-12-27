@@ -31,7 +31,7 @@ Correctness release after an independent review of 0.5.0. No new features.
 - Imaginary part of coherency reported beside every coherence value, against the same surrogates: band value, floor, 95th percentile, z, raw and corrected p, per-frequency values and flags (`icoh_*` fields of `nullcoh`), in the command-window report, the batch CSV and `nullcoh_plot(res, [], 'icoh')`.
 - `nullcoh_contrast`: coherence (or imaginary coherency) in condition A against B across subjects, through EEGLAB's `statcond` (paired or unpaired; permutation, bootstrap or parametric), corrected across pairs and bands. P values are never reported below the exact minimum of the permutation test.
 - README: the surrogate floor does not correct for volume conduction, stated next to the stable-sinusoid limit; pointer to EEGLAB STUDY statistics and LIMO for full group analyses.
-- Python twin: imaginary coherency, with tests. `eeglab-check/check_v050.m` and `check_v050.py`.
+- Python twin: imaginary coherency, with tests.
 - Suggested by Arnaud Delorme.
 
 ## 0.4.0 (2026-12-15)
