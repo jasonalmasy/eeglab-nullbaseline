@@ -10,7 +10,7 @@ function vers = eegplugin_nullbaseline(fig, trystrs, catchstrs)
 %
 % Copyright (c) 2026 Jason Almasy. BSD-3-Clause license (see LICENSE).
 
-vers = 'nullbaseline0.5.1';
+vers = 'nullbaseline0.5.2';
 if nargin < 3
     error('eegplugin_nullbaseline requires 3 arguments');
 end

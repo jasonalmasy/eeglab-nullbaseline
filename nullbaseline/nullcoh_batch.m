@@ -26,7 +26,12 @@ function out = nullcoh_batch(folder, varargin)
 %   'plot'    - 'on' to draw one figure per recording (or one for pooled)
 %               {'off'}
 %   'band', 'winsec', 'overlap', 'nsurr', 'method', 'seed', 'correction',
-%   'alpha'   - passed to nullcoh (see help nullcoh); defaults are the same
+%   'alpha', 'scale', 'maxlag' - passed to nullcoh (see help nullcoh);
+%               defaults are the same
+%
+% Every CSV row also records the settings that produced it (0.5.2): band,
+% window, overlap, Welch segments, seed, scaling, maximum lag, correction,
+% alpha and plugin version, so a row can be reproduced on its own.
 %
 % Output:
 %   out.files   - file names, in the order processed
@@ -59,7 +64,8 @@ end
 g = struct('pattern', '*.set', 'pairs', [1 2], 'mode', 'each', ...
            'outfile', fullfile(folder, 'nullcoh_results.csv'), 'plot', 'off');
 pass = struct('band', [8 12], 'winsec', 2, 'overlap', 0.5, 'nsurr', 1000, ...
-              'method', '', 'seed', 1, 'correction', 'fdr', 'alpha', 0.05);
+              'method', '', 'seed', 1, 'correction', 'fdr', 'alpha', 0.05, ...
+              'scale', '', 'maxlag', []);
 if mod(numel(varargin), 2) ~= 0
     error('nullcoh_batch: optional inputs must be key, value pairs');
 end
@@ -101,11 +107,18 @@ nvopts = {'band', pass.band, 'winsec', pass.winsec, 'overlap', pass.overlap, ...
 if ~isempty(pass.method)
     nvopts = [nvopts {'method', pass.method}];
 end
+if ~isempty(pass.scale)
+    nvopts = [nvopts {'scale', pass.scale}];
+end
+if ~isempty(pass.maxlag)
+    nvopts = [nvopts {'maxlag', pass.maxlag}];
+end
 
 header = {'file', 'pair', 'method', 'nsurr', 'observed', 'floor', 'p95', ...
     'corrected', 'z', 'p_raw', ['p_' corr '_pairs'], ['p_' corr '_batch'], ...
     'n_freqs_significant', 'icoh_observed', 'icoh_floor', 'icoh_p_raw', ...
-    ['icoh_p_' corr '_pairs']};
+    ['icoh_p_' corr '_pairs'], 'band_low_hz', 'band_high_hz', 'winsec', 'overlap', ...
+    'nsegments', 'seed', 'scale', 'maxlag_samples', 'correction', 'alpha', 'version'};
 rows = {};
 results = {};
 switch mode
@@ -187,7 +200,17 @@ r = {name, res.pairlabels{p}, res.method, res.nsurr, res.obs_band(p), ...
      res.floor_band(p), res.p95_band(p), res.corrected_band(p), res.z_band(p), ...
      res.p_band(p), res.p_band_corr(p), NaN, sum(res.sig_spec(p, :)), ...
      res.icoh_band(p), res.icoh_floor_band(p), res.icoh_p_band(p), ...
-     res.icoh_p_band_corr(p)};
+     res.icoh_p_band_corr(p), res.band(1), res.band(2), res.winsec, res.overlap, ...
+     res.nsegments, seed_of(res), res.scale, res.maxlag, res.correction, res.alpha, res.version};
+end
+
+% =========================================================================
+function v = seed_of(res)
+if isempty(res.seed)
+    v = 'unseeded';
+else
+    v = res.seed;
+end
 end
 
 % =========================================================================

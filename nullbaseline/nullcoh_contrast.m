@@ -412,7 +412,7 @@ if exist('eeg_getversion', 'file')
         out.eeglab_version = '';
     end
 end
-out.version = '0.5.1';
+out.version = '0.5.2';
 
 header = {'pair', 'band_lo', 'band_hi', 'measure', 'mean_a', 'mean_b', ...
     'diff', 't', 'p', ['p_' correction]};

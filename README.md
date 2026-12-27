@@ -26,7 +26,7 @@ Documentation: https://jasonalmasy.github.io/eeglab-nullbaseline/
 
 ## Status
 
-Version 0.5.1 is a correctness release after an independent review of 0.5.0; see `CHANGELOG.md`. It was run inside EEGLAB 2026.1.0 in MATLAB R2026b and in GNU Octave 8.4, and in Octave with two December 2026 development versions of EEGLAB.
+Version 0.5.2 adds per-subject scaling for inter-subject surrogates, the truncated time-shift test (`'method', 'truncshift'`) and settings columns in the batch files to 0.5.1, a correctness release after an independent review of 0.5.0; see `CHANGELOG.md`. It was run inside EEGLAB 2026.1.0 in MATLAB R2026b and in GNU Octave 8.4.
 
 ## Citation
 

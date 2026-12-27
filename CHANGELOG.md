@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.5.2 (proposed, 2026-12-26; not released)
+
+Three changes the methods paper's runs called for, each reproduced on plain noise before it was built.
+
+- `nullcoh`: inter-subject surrogates scale each subject's channels to unit variance before pooling (`'scale'`, default `'unit'` for `intersubject`, `'none'` keeps 0.5.1). Five subjects of unequal amplitude, independent noise, 600 records: 26.7% under p = 0.05 unscaled, 2.5% scaled. A channel constant within one subject is refused.
+- `nullcoh`: new method `'truncshift'`, the truncated time-shift test (Harris 2020), with `'maxlag'` (default a quarter of the record). A 10.25 Hz rhythm with an 8 s amplitude correlation on three-window records: 8.0% (circular shift) and 19.5% (phase randomization) under p = 0.05, 1.5% truncated. Conservative on white noise (3.0%); a shared rhythm is still found (18 of 20 twelve-second records).
+- `nullcoh_batch`, `nullpow_batch`: every CSV row records band, window, overlap, Welch segments (coherence), frequency range (power), seed, scaling and maximum lag (coherence), correction, alpha and plugin version. `nullcoh_batch` passes `'scale'` and `'maxlag'` through.
+- README: when circular shifts and phase randomization overstate significance; the paired permutation stays the paired test of `nullcoh_contrast`, with Arnaud Delorme's check (about 7% for a corrected paired bootstrap against about 5% for the permutation, 12 subjects).
+- New result fields: `scale`, `maxlag`, `winsec`, `overlap`. Version 0.5.2 in `res.version`, `out.version` and the menu.
+- Unchanged for the same seed: every result of `phase`, `shift` and `pseudo`, and of `intersubject` with `'scale', 'none'`.
+- Tests (kept with the development sources): run in MATLAB R2026b with EEGLAB 2026.1.0: 0 of 15 new tests fail, 0 of 32 core tests and 2 of 22 contrast tests (the two lines that describe EEGLAB itself) fail on 0.5.2; 13 of 15 new tests fail on 0.5.1.
+
 ## 0.5.1 (proposed, 2026-12-26; not released)
 
 Correctness release after an independent review of 0.5.0. No new features.

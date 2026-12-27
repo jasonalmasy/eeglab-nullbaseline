@@ -1,7 +1,7 @@
 cff-version: 1.2.0
 message: "If you use this software, please cite it and the methods paper."
 title: "nullbaseline: coherence and band power against a null built from the data, for EEG (EEGLAB plugin)"
-version: 0.5.1
+version: 0.5.2
 date-released: 2026-12-26
 license: BSD-3-Clause
 authors:

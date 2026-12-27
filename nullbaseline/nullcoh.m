@@ -28,6 +28,15 @@ function res = nullcoh(data, srate, pairs, varargin)
 %                        the default for a single dataset
 %               'shift'  circular shift of the second channel by a random
 %                        lag
+%               'truncshift' truncated time-shift test (0.5.2; Harris
+%                        2020): the central samples of X against Y shifted
+%                        by every lag up to 'maxlag' each way, no wrap-
+%                        around; p = (lags scoring at least the observed,
+%                        the observed included) / (maxlag in samples + 1).
+%                        Use it for slow, narrow rhythms on short records,
+%                        where 'shift' and 'phase' overstate significance
+%                        (see README.md). The observed value is the
+%                        coherence of the central samples.
 %               'pseudo' epoched data only: channel Y is re-paired across
 %                        trials (no replacement)
 %               {'intersubject' for a cell array, else 'phase'}
@@ -58,6 +67,14 @@ function res = nullcoh(data, srate, pairs, varargin)
 %               each pair, and to the band p values across pairs. Raw and
 %               corrected p values are both returned.
 %   'alpha'   - level for the per-frequency significance flags {0.05}
+%   'scale'   - 'unit' scales each subject's channel to unit variance
+%               before the subjects are pooled; 'none' pools them as
+%               recorded {'unit' for 'intersubject', else 'none'}. Pooled
+%               spectra weight each subject by its power, so with subjects
+%               of unequal amplitude the unscaled inter-subject test calls
+%               noise significant (0.5.2). Single datasets are unaffected.
+%   'maxlag'  - 'truncshift' only: largest shift each way, in seconds
+%               {a quarter of the record}
 %
 % Output:
 %   res - structure; see README.md for every field. The band results per
@@ -97,9 +114,9 @@ function res = nullcoh(data, srate, pairs, varargin)
 % Coherence is computed directly with fft and a symmetric Hann window
 % (no Signal Processing Toolbox). This file mirrors nullbaseline.py step
 % for step. It has been run in GNU Octave 8.4 against the Python twin
-% (see README.md), but not yet in MATLAB.
+% (see README.md), and 0.5.1 was run in MATLAB R2026b.
 %
-% Version 0.5.1.
+% Version 0.5.2.
 %
 % Copyright (c) 2026 Jason Almasy. BSD-3-Clause license (see LICENSE).
 
@@ -111,7 +128,7 @@ end
 % ---- options
 opt = struct('band', [8 12], 'winsec', 2, 'overlap', 0.5, 'nsurr', 1000, ...
              'method', '', 'seed', 1, 'labels', {{}}, ...
-             'correction', 'fdr', 'alpha', 0.05);
+             'correction', 'fdr', 'alpha', 0.05, 'scale', '', 'maxlag', []);
 if mod(numel(varargin), 2) ~= 0
     error('nullcoh: optional inputs must be key, value pairs');
 end
@@ -185,8 +202,40 @@ if isempty(opt.method)
 end
 [nchan, nsamp, ntrial] = size(data);
 method = lower(opt.method);
-if ~any(strcmp(method, {'phase', 'shift', 'pseudo', 'intersubject'}))
-    error('nullcoh: method must be ''intersubject'', ''phase'', ''shift'' or ''pseudo''');
+if ~any(strcmp(method, {'phase', 'shift', 'truncshift', 'pseudo', 'intersubject'}))
+    error('nullcoh: method must be ''intersubject'', ''phase'', ''shift'', ''truncshift'' or ''pseudo''');
+end
+% ---- per-subject scaling (0.5.2). Pooled spectra weight each subject by its
+% power, so re-pairing loud with quiet subjects is not exchangeable with the
+% observed pairing: with subjects of unequal amplitude the unscaled test calls
+% noise significant (about one record in three at five subjects). Scaling each
+% subject's channel to unit variance first restores the level.
+scale = opt.scale;
+if isempty(scale)
+    if strcmp(method, 'intersubject')
+        scale = 'unit';
+    else
+        scale = 'none';
+    end
+end
+if ~ischar(scale) || ~any(strcmpi(scale, {'unit', 'none'}))
+    error('nullcoh: scale must be ''unit'' or ''none''');
+end
+scale = lower(scale);
+if multi && strcmp(scale, 'unit')
+    for k = 1:nsubj
+        for c = 1:nchan
+            v = reshape(subjects{k}(c, :, :), [], 1);
+            m = mean(v);
+            sdk = sqrt(sum((v - m) .^ 2) / max(numel(v) - 1, 1));
+            if ~(sdk > 16 * eps * max(abs(v)))
+                error(['nullcoh: channel %d is constant in subject %d, so it cannot be scaled ' ...
+                    'and has no coherence to test'], c, k);
+            end
+            subjects{k}(c, :, :) = (subjects{k}(c, :, :) - m) / sdk;
+        end
+    end
+    data = cat(3, subjects{:});
 end
 if strcmp(method, 'intersubject')
     if ~multi
@@ -292,6 +341,43 @@ switch method
             nsurr = size(lag_set, 1);
             exact = true;
         end
+    case 'truncshift'
+        % Truncated time-shift test (Harris 2020): the central nsamp - 2r
+        % samples of X are compared with Y shifted by every lag s = -r..r
+        % inside the record, with no wrap-around. p = (number of lags, the
+        % observed one included, scoring at least as high) / (r + 1).
+        if isempty(opt.maxlag)
+            r = floor(nsamp / 4);
+        else
+            if ~is_pos_scalar(opt.maxlag)
+                error('nullcoh: maxlag must be a positive number of seconds');
+            end
+            r = round(opt.maxlag * srate);
+        end
+        if r < 1
+            error('nullcoh: maxlag is shorter than one sample; the truncated shift test needs at least one lag each way');
+        end
+        if nsamp - 2 * r < nwin
+            error(['nullcoh: the truncated shift test compares the central %d samples, fewer than one ' ...
+                'window (%d); shorten maxlag or the window, or use a longer recording'], nsamp - 2 * r, nwin);
+        end
+        if (floor((nsamp - 2 * r - nwin) / (nwin - noverlap)) + 1) * ntrial < 2
+            error(['nullcoh: only one Welch segment fits the central %d samples the truncated shift test ' ...
+                'compares; shorten maxlag or the window, or use a longer recording'], nsamp - 2 * r);
+        end
+        n_distinct = 2 * r;
+        null_set = sprintf('truncated shifts of -%d to %d samples, no wrap-around (Harris 2020)', r, r);
+        if nsurr > 0
+            nsurr = 2 * r;
+            exact = true;
+        end
+end
+if strcmp(method, 'truncshift')
+    maxlag = r;
+    pden = r + 1;
+else
+    maxlag = NaN;
+    pden = nsurr + 1;
 end
 npair = size(pairs, 1);
 floor_lags = [];
@@ -311,7 +397,7 @@ if strcmp(method, 'shift') && ~exact && nsurr > 0
     rank_lags = floor(rand(npair, nsurr, ntrial) * nsamp);
 end
 if nsurr > 0
-    min_p = 1 / (nsurr + 1);
+    min_p = 1 / pden;
     if min_p >= opt.alpha
         warning('nullcoh:minp', ['nullcoh: the null set has %d arrangement(s), so the smallest p is %.3g ' ...
             'and nothing can pass alpha %.3g. The floor is descriptive only; more trials, subjects or data are needed for a test.'], ...
@@ -327,7 +413,12 @@ res = struct();
 for p = 1:npair
     x = reshape(data(pairs(p, 1), :, :), nsamp, ntrial);
     y = reshape(data(pairs(p, 2), :, :), nsamp, ntrial);
-    [freqs, obs_spec, K, obs_cohy] = welch_coh(x, y, srate, nwin, noverlap);
+    if strcmp(method, 'truncshift')
+        x = x(r+1:nsamp-r, :);               % the test compares the central samples only
+        [freqs, obs_spec, K, obs_cohy] = welch_coh(x, y(r+1:nsamp-r, :), srate, nwin, noverlap);
+    else
+        [freqs, obs_spec, K, obs_cohy] = welch_coh(x, y, srate, nwin, noverlap);
+    end
     obs_icoh = abs(imag(obs_cohy));
     inband = freqs >= band(1) & freqs <= band(2);
     if ~any(inband)
@@ -353,7 +444,11 @@ for p = 1:npair
         res.min_p = min_p;
         res.n_distinct = n_distinct;
         res.null_set = null_set;
-        res.version = '0.5.1';
+        res.version = '0.5.2';
+        res.scale = scale;
+        res.maxlag = maxlag;
+        res.winsec = opt.winsec;
+        res.overlap = opt.overlap;
         res.nwin = nwin;
         res.noverlap = noverlap;
         res.nsegments = K;
@@ -465,6 +560,15 @@ for p = 1:npair
                 surr_icoh(s, :) = abs(imag(cy(:)))';
             end
             fl = all(L >= nwin & L <= nsamp - nwin, 2);   % shifted by at least one window
+        case 'truncshift'
+            lags = [-r:-1, 1:r];
+            for s = 1:nsurr
+                ys = y(r+1+lags(s):nsamp-r+lags(s), :);
+                [~, c, ~, cy] = welch_coh(x, ys, srate, nwin, noverlap);
+                surr_spec(s, :) = c(:)';
+                surr_icoh(s, :) = abs(imag(cy(:)))';
+            end
+            fl = abs(lags(:)) >= nwin;       % floor from lags of at least one window
         otherwise      % phase
             for s = 1:nsurr
                 [xs, ys] = make_surrogate(x, y, method, nwin);
@@ -506,7 +610,7 @@ for p = 1:npair
     else
         res.z_band(p) = NaN;
     end
-    res.p_band(p) = (sum(surr >= obs - tol) + 1) / (nsurr + 1);
+    res.p_band(p) = min(1, (sum(surr >= obs - tol) + 1) / pden);
     res.surr_band(p, :) = surr(:)';
     if undef
         res.floor_band(p) = NaN; res.p95_band(p) = NaN; res.corrected_band(p) = NaN;
@@ -514,7 +618,7 @@ for p = 1:npair
     end
     % every bin above 0 Hz with a defined coherence is one test
     fam = freqs(:)' > 0 & isfinite(obs_spec(:)') & all(isfinite(surr_spec), 1);
-    pf = (sum(bsxfun(@ge, surr_spec, obs_spec(:)' - tol), 1) + 1) / (nsurr + 1);
+    pf = min(1, (sum(bsxfun(@ge, surr_spec, obs_spec(:)' - tol), 1) + 1) / pden);
     pf(~fam) = NaN;
     res.p_spec(p, :) = pf;
     res.p_spec_corr(p, fam) = adjust_p(pf(fam), correction);
@@ -539,13 +643,13 @@ for p = 1:npair
     else
         res.icoh_z_band(p) = NaN;
     end
-    res.icoh_p_band(p) = (sum(isurr >= iobs - tol) + 1) / (nsurr + 1);
+    res.icoh_p_band(p) = min(1, (sum(isurr >= iobs - tol) + 1) / pden);
     res.icoh_surr_band(p, :) = isurr(:)';
     if undef
         res.icoh_floor_band(p) = NaN; res.icoh_p95_band(p) = NaN; res.icoh_corrected_band(p) = NaN;
         res.icoh_z_band(p) = NaN;     res.icoh_p_band(p) = NaN;
     end
-    pfi = (sum(bsxfun(@ge, surr_icoh, obs_icoh(:)' - tol), 1) + 1) / (nsurr + 1);
+    pfi = min(1, (sum(bsxfun(@ge, surr_icoh, obs_icoh(:)' - tol), 1) + 1) / pden);
     pfi(~fam) = NaN;
     res.icoh_p_spec(p, :) = pfi;
     res.icoh_p_spec_corr(p, fam) = adjust_p(pfi(fam), correction);

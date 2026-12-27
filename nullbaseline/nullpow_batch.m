@@ -28,8 +28,12 @@ function out = nullpow_batch(folder, varargin)
 % Each CSV row carries three band p values: raw, corrected across the
 % channels of that recording, and corrected across every row of the batch,
 % so screening many recordings at once does not turn a lucky result into a
-% finding. The last column counts the channel-frequency tests that pass in
+% finding. The n_freqs_significant column counts the channel-frequency tests that pass in
 % that recording (corrected within the recording).
+%
+% Every row also records the settings that produced it (0.5.2): band,
+% frequency range, window, overlap, seed, correction, alpha and plugin
+% version.
 %
 % See also: nullpow, pop_nullpow, nullcoh_batch
 %
@@ -66,6 +70,11 @@ for k = 1:2:numel(varargin)
     end
 end
 corr = lower(pass.correction);
+if isempty(pass.seed)
+    seed_txt = 'unseeded';
+else
+    seed_txt = pass.seed;
+end
 
 listing = dir(fullfile(folder, g.pattern));
 listing = listing(~[listing.isdir]);
@@ -77,7 +86,8 @@ nfile = numel(files);
 
 header = {'file', 'channel', 'unit', 'n_A', 'n_B', 'nperm', 'band_A_dB', 'band_B_dB', ...
     'band_A_minus_B_dB', 'p_raw', ['p_' corr '_channels'], ['p_' corr '_batch'], ...
-    'n_freqs_significant'};
+    'n_freqs_significant', 'band_low_hz', 'band_high_hz', 'freq_low_hz', 'freq_high_hz', ...
+    'winsec', 'overlap', 'seed', 'correction', 'alpha', 'version'};
 rows = {};
 results = cell(1, nfile);
 for f = 1:nfile
@@ -96,7 +106,9 @@ for f = 1:nfile
     for c = 1:numel(res.chans)
         rows(end+1, :) = {files{f}, res.chan_labels{c}, res.unit, res.n_a, res.n_b, ...
             res.nperm, res.band_a_db(c), res.band_b_db(c), res.band_diff_db(c), ...
-            res.p_band(c), res.p_band_corr(c), NaN, sum(res.sig(c, :))}; %#ok<AGROW>
+            res.p_band(c), res.p_band_corr(c), NaN, sum(res.sig(c, :)), ...
+            pass.band(1), pass.band(2), pass.freqrange(1), pass.freqrange(2), ...
+            pass.winsec, pass.overlap, seed_txt, corr, pass.alpha, res.version}; %#ok<AGROW>
     end
 end
 praw = cell2mat(rows(:, 10))';
